@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>2차원 도플러 효과 시뮬레이터</title>
+<style>
+:root{color-scheme:dark;--bg:#091321;--panel:#132238;--panel2:#1a2d46;--line:#304965;--txt:#edf5ff;--muted:#a9bbd1;--cyan:#55d6ff;--orange:#ffb454;--green:#7ce0ad}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(145deg,#08111e,#102039);color:var(--txt);font-family:system-ui,"Noto Sans KR",sans-serif}
+main{max-width:1180px;margin:auto;padding:24px 16px 42px}h1{font-size:clamp(25px,4vw,37px);margin:0 0 7px}.lead{color:var(--muted);margin:0 0 20px;line-height:1.6}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:17px;padding:17px;margin:14px 0;box-shadow:0 12px 30px #0003}
+h2{font-size:18px;margin:0 0 12px}.canvasWrap{border:1px solid #304965;border-radius:13px;overflow:hidden;background:#081625}
+canvas{width:100%;height:auto;display:block;touch-action:none}
+.help{font-size:13px;color:var(--muted);line-height:1.6;margin:10px 0 0}
+.legend{display:flex;flex-wrap:wrap;gap:15px;color:var(--muted);font-size:12px;margin-top:10px}.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}
+.controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}.group{background:var(--panel2);padding:13px;border-radius:12px}.group h3{font-size:14px;margin:0 0 10px}.range{margin:10px 0}.range label{display:flex;justify-content:space-between;gap:8px;font-size:13px;margin-bottom:6px}.range input{width:100%;accent-color:var(--cyan)}
+input[type=number]{width:75px;background:#0c1a2b;border:1px solid var(--line);border-radius:7px;color:var(--txt);padding:5px}
+button{background:#203a58;border:1px solid #3a5878;color:var(--txt);padding:9px 13px;border-radius:9px;font-weight:650;cursor:pointer}button.primary{background:#087eaa;border-color:#159bc9}button:hover{filter:brightness(1.13)}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:10px}.metric{background:var(--panel2);border-radius:12px;padding:13px}.metric small{color:var(--muted)}.metric strong{display:block;font-size:23px;margin-top:5px}.cyan{color:var(--cyan)}.orange{color:var(--orange)}.green{color:var(--green)}
+.formula{background:#0b192a;border-radius:10px;text-align:center;padding:14px;font-size:18px;margin:12px 0}.note{font-size:13px;color:#d5e3f4;line-height:1.7}
+@media(max-width:600px){main{padding:16px 10px}.panel{padding:13px}}
+</style>
+</head>
+<body>
+<main>
+<h1>2차원 도플러 효과 시뮬레이터</h1>
+<p class="lead">음원(S)과 관찰자(O)를 화면에서 직접 끌어 위치를 바꾸고, 각자의 속도와 방향을 조절해 보세요. 파동은 공기 중으로 원형 파면으로 퍼집니다.</p>
+
+<section class="panel">
+<h2>① 음원과 관찰자 위치 조절</h2>
+<div class="canvasWrap"><canvas id="world" width="1000" height="560" aria-label="음원과 관찰자를 드래그하는 2차원 파동 시뮬레이터"></canvas></div>
+<div class="legend"><span><i class="dot" style="background:#ffb454"></i>음원 S</span><span><i class="dot" style="background:#55d6ff"></i>관찰자 O</span><span><i class="dot" style="background:#7ce0ad"></i>파면</span><span>점선: 두 위치 사이 방향</span></div>
+<p class="help">마우스 또는 손가락으로 S와 O를 끌어 이동하세요. 파동의 원은 음원이 지나간 위치에서 발생한 파면을 나타냅니다.</p>
+<div class="actions">
+<button class="primary" id="toggle">일시정지</button><button id="reset">초기 위치·속도</button><button id="face">서로 마주 보기</button><button id="apart">서로 멀어지기</button><button id="stop">둘 다 정지</button>
+</div>
+</section>
+
+<section class="panel">
+<h2>② 속도와 소리 조건</h2>
+<div class="controls">
+<div class="group"><h3 style="color:var(--orange)">음원 속도 (m/s)</h3>
+<div class="range"><label>가로 속도 v<sub>sx</sub><b id="vsxv">+20</b></label><input id="vsx" type="range" min="-100" max="100" value="20"></div>
+<div class="range"><label>세로 속도 v<sub>sy</sub><b id="vsyv">0</b></label><input id="vsy" type="range" min="-100" max="100" value="0"></div></div>
+<div class="group"><h3 style="color:var(--cyan)">관찰자 속도 (m/s)</h3>
+<div class="range"><label>가로 속도 v<sub>ox</sub><b id="voxv">0</b></label><input id="vox" type="range" min="-100" max="100" value="0"></div>
+<div class="range"><label>세로 속도 v<sub>oy</sub><b id="voyv">0</b></label><input id="voy" type="range" min="-100" max="100" value="0"></div></div>
+<div class="group"><h3>매질과 음원</h3>
+<div class="range"><label>음원 진동수 <b id="fv">500 Hz</b></label><input id="freq" type="range" min="100" max="1200" step="10" value="500"></div>
+<div class="range"><label>소리의 속력 <b id="cv">340 m/s</b></label><input id="sound" type="range" min="300" max="360" value="340"></div></div>
+</div>
+<p class="help">속도는 화면의 오른쪽·아래쪽을 양(+)의 방향으로 정합니다. 속력은 소리의 속력보다 작게 제한됩니다.</p>
+</section>
+
+<section class="panel">
+<h2>③ 실시간 측정값</h2>
+<div class="metrics">
+<div class="metric"><small>음원 진동수</small><strong id="fout">500 Hz</strong></div>
+<div class="metric"><small>관찰 진동수</small><strong class="cyan" id="fobs">— Hz</strong></div>
+<div class="metric"><small>공기 기준 소리 속력</small><strong class="green" id="cout">340 m/s</strong></div>
+<div class="metric"><small>음원 앞쪽 파장</small><strong class="orange" id="lf">— m</strong></div>
+<div class="metric"><small>음원 뒤쪽 파장</small><strong id="lb">— m</strong></div>
+<div class="metric"><small>관찰자 기준 파면 통과 속력</small><strong id="vrel">— m/s</strong></div>
+<div class="metric"><small>음원–관찰자 거리</small><strong id="dist">— m</strong></div>
+<div class="metric"><small>상대운동 상태</small><strong id="state" style="font-size:17px">—</strong></div>
+</div>
+<p class="note" id="explain" aria-live="polite"></p>
+</section>
+
+<section class="panel">
+<h2>④ 계산 원리와 해석</h2>
+<div class="formula">f′ = f × (c − v<sub>o</sub> · n) / (c − v<sub>s</sub> · n)</div>
+<p class="note">
+<strong>n</strong>은 음원에서 관찰자로 향하는 단위 방향벡터, ·는 벡터의 내적입니다. 즉 음원과 관찰자의 속도 중 두 사람을 잇는 방향 성분만 도플러 효과에 영향을 줍니다.<br><br>
+• <strong>c</strong>: 공기에 대한 소리의 속력<br>
+• <strong>v<sub>s</sub></strong>: 음원의 속도 벡터<br>
+• <strong>v<sub>o</sub></strong>: 관찰자의 속도 벡터<br>
+• <strong>f</strong>: 음원의 진동수<br><br>
+음원이 움직이면 진행 방향 앞쪽 파면은 촘촘해지고 뒤쪽은 넓어집니다. 공기 기준 소리의 속력은 일정합니다. 2차원에서는 관찰 방향에 따라 측정되는 진동수가 달라집니다.
+</p>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id),cv=$('world'),ctx=cv.getContext('2d');
+const W=cv.width,H=cv.height,scale=.55,center={x:500,y:280};
+let S={x:300,y:280},O={x:720,y:280},drag=null,running=true,last=0,elapsed=0,waves=[];
+const defaults={vsx:20,vsy:0,vox:0,voy:0,freq:500,sound:340};
+function get(){return {vsx:+$('vsx').value,vsy:+$('vsy').value,vox:+$('vox').value,voy:+$('voy').value,f:+$('freq').value,c:+$('sound').value}}
+function clampVel(){let q=get(),lim=q.c*.72;for(let [a,b] of [['vsx','vsy'],['vox','voy']]){let x=+$(a).value,y=+$(b).value,m=Math.hypot(x,y);if(m>lim){let k=lim/m;$(a).value=Math.round(x*k);$(b).value=Math.round(y*k)}}}
+function metrics(){
+ let q=get(),dx=O.x-S.x,dy=O.y-S.y,d=Math.hypot(dx,dy)||1,nx=dx/d,ny=dy/d;
+ let vso=q.vsx*nx+q.vsy*ny,vo=q.vox*nx+q.voy*ny;
+ let fobs=q.f*(q.c-vo)/(q.c-vso),front=q.c/(q.f)*(q.c/(q.c-vso)),back=q.c/q.f*(q.c/(q.c+vso));
+ let vrel=q.c-vo,closing=vso-vo;
+ $('fout').textContent=q.f+' Hz';$('fobs').textContent=Number.isFinite(fobs)?fobs.toFixed(2)+' Hz':'계산 불가';
+ $('cout').textContent=q.c+' m/s';$('lf').textContent=front.toFixed(3)+' m';$('lb').textContent=back.toFixed(3)+' m';
+ $('vrel').textContent=vrel.toFixed(1)+' m/s';$('dist').textContent=(d/scale).toFixed(1)+' m';
+ $('state').textContent=closing>1?'서로 가까워짐':closing< -1?'서로 멀어짐':'거리 변화 거의 없음';
+ let diff=fobs-q.f,desc=Math.abs(diff)<.01?'원래 진동수와 거의 같습니다.':diff>0?'관찰 진동수가 높아집니다.':'관찰 진동수가 낮아집니다.';
+ $('explain').textContent=`관찰 방향 속도 성분: 음원 ${vso.toFixed(1)} m/s, 관찰자 ${vo.toFixed(1)} m/s. ${desc} 파동은 공기 기준 ${q.c} m/s로 전파됩니다.`;
+}
+function label(x,y,t,color){ctx.font='bold 17px system-ui';ctx.textAlign='center';ctx.fillStyle=color;ctx.fillText(t,x,y+35)}
+function draw(){
+ ctx.clearRect(0,0,W,H);let g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#0c2034');g.addColorStop(1,'#081321');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+ ctx.strokeStyle='#1b3048';ctx.lineWidth=1;for(let x=0;x<W;x+=50){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke()}for(let y=0;y<H;y+=50){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke()}
+ // waves are stored as emitted source positions and age; radius grows at c
+ const q=get();for(let w of waves){let r=w.age*q.c*scale;ctx.beginPath();ctx.arc(w.x,w.y,r,0,Math.PI*2);ctx.strokeStyle=`rgba(124,224,173,${Math.max(0,.55-w.age*.035)})`;ctx.lineWidth=1.8;ctx.stroke()}
+ // line of sight
+ ctx.setLineDash([7,7]);ctx.strokeStyle='#a9bbd188';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(S.x,S.y);ctx.lineTo(O.x,O.y);ctx.stroke();ctx.setLineDash([]);
+ // velocity vectors
+ function vec(p,vx,vy,color){let m=Math.hypot(vx,vy);if(m<1)return;let k= Math.min(95,m*.85)/m,ex=p.x+vx*k,ey=p.y+vy*k;ctx.strokeStyle=color;ctx.fillStyle=color;ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(ex,ey);ctx.stroke();let a=Math.atan2(ey-p.y,ex-p.x);ctx.beginPath();ctx.moveTo(ex,ey);ctx.lineTo(ex-12*Math.cos(a-.5),ey-12*Math.sin(a-.5));ctx.lineTo(ex-12*Math.cos(a+.5),ey-12*Math.sin(a+.5));ctx.closePath();ctx.fill()}
+ vec(S,q.vsx,q.vsy,'#ffb454');vec(O,q.vox,q.voy,'#55d6ff');
+ ctx.beginPath();ctx.arc(S.x,S.y,17,0,Math.PI*2);ctx.fillStyle='#ffb454';ctx.fill();ctx.strokeStyle='#fff2';ctx.lineWidth=3;ctx.stroke();label(S.x,S.y,'S · 음원','#ffca83');
+ ctx.beginPath();ctx.arc(O.x,O.y,16,0,Math.PI*2);ctx.fillStyle='#55d6ff';ctx.fill();ctx.strokeStyle='#fff2';ctx.stroke();label(O.x,O.y,'O · 관찰자','#8de7ff');
+ ctx.textAlign='left';ctx.fillStyle='#a9bbd1';ctx.font='13px system-ui';ctx.fillText('드래그하여 위치 이동 · 화살표는 속도 방향',18,25);
+}
+function addWave(){waves.push({x:S.x,y:S.y,age:0});if(waves.length>45)waves.shift()}
+function tick(t){if(!last)last=t;let dt=Math.min((t-last)/1000,.04);last=t;if(running){elapsed+=dt;let q=get();if(elapsed>.11){addWave();elapsed=0}for(let w of waves)w.age+=dt;waves=waves.filter(w=>w.age<3.5);
+ S.x+=q.vsx*scale*dt;S.y+=q.vsy*scale*dt;O.x+=q.vox*scale*dt;O.y+=q.voy*scale*dt;
+ // keep objects inside the visible area; stop at boundaries rather than silently reversing velocity
+ for(let p of [S,O]){p.x=Math.max(24,Math.min(W-24,p.x));p.y=Math.max(45,Math.min(H-30,p.y))}
+ }draw();requestAnimationFrame(tick)}
+function pos(e){let r=cv.getBoundingClientRect();return{x:(e.clientX-r.left)*W/r.width,y:(e.clientY-r.top)*H/r.height}}
+cv.addEventListener('pointerdown',e=>{let p=pos(e),ds=Math.hypot(p.x-S.x,p.y-S.y),doo=Math.hypot(p.x-O.x,p.y-O.y);if(Math.min(ds,doo)<35){drag=ds<doo?'S':'O';cv.setPointerCapture(e.pointerId);running=false;$('toggle').textContent='재생'}});
+cv.addEventListener('pointermove',e=>{if(!drag)return;let p=pos(e);(drag==='S'?S:O).x=Math.max(20,Math.min(W-20,p.x));(drag==='S'?S:O).y=Math.max(40,Math.min(H-20,p.y));draw();metrics()});
+cv.addEventListener('pointerup',()=>drag=null);cv.addEventListener('pointercancel',()=>drag=null);
+['vsx','vsy','vox','voy','freq','sound'].forEach(id=>$(id).addEventListener('input',()=>{clampVel();let q=get();for(let k of ['vsx','vsy','vox','voy'])$(k+'v').textContent=(q[k]>0?'+':'')+q[k];$('fv').textContent=q.f+' Hz';$('cv').textContent=q.c+' m/s';metrics()}));
+$('toggle').onclick=()=>{running=!running;$('toggle').textContent=running?'일시정지':'재생'};
+$('reset').onclick=()=>{S={x:300,y:280};O={x:720,y:280};waves=[];for(let k in defaults)$(k).value=defaults[k];['vsx','vsy','vox','voy'].forEach(id=>$(id+'v').textContent=(+$(id).value>0?'+':'')+$(id).value);$('fv').textContent='500 Hz';$('cv').textContent='340 m/s';metrics();draw()};
+$('face').onclick=()=>{$('vsx').value=25;$('vsy').value=0;$('vox').value=-15;$('voy').value=0;['vsx','vsy','vox','voy'].forEach(id=>$(id).dispatchEvent(new Event('input')))};
+$('apart').onclick=()=>{$('vsx').value=-25;$('vsy').value=0;$('vox').value=15;$('voy').value=0;['vsx','vsy','vox','voy'].forEach(id=>$(id).dispatchEvent(new Event('input')))};
+$('stop').onclick=()=>{$('vsx').value=0;$('vsy').value=0;$('vox').value=0;$('voy').value=0;['vsx','vsy','vox','voy'].forEach(id=>$(id).dispatchEvent(new Event('input')))};
+metrics();draw();requestAnimationFrame(tick);
+</script>
+</body></html>
